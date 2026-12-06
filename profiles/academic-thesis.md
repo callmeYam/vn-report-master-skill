@@ -4,11 +4,31 @@
 
 ---
 
-## 1. CẤU TRÚC PHÂN ĐOẠN VÀ ĐÁNH SỐ TRANG (SECTION BREAKS)
+## 1. BỐ CỤC ĐẦY ĐỦ CỦA ĐỒ ÁN MÔN HỌC / CHUYÊN NGÀNH
 
-1. **Section 1 (Trang bìa chính và bìa phụ):** Không hiển thị số trang.
-2. **Section 2 (Phần đầu):** Lời mở đầu, Lời cảm ơn, Mục lục, Danh mục hình ảnh, Danh mục bảng biểu. Đánh số trang bằng chữ số La Mã thường (`i, ii, iii, iv...`).
-3. **Section 3 (Thân bài):** Bắt đầu từ **CHƯƠNG 1** cho đến hết phần Tài liệu tham khảo và Phụ lục. Đánh số trang bằng chữ số Ả Rập (`1, 2, 3...`), bắt buộc thiết lập bắt đầu lại từ trang số `1`.
+### 1.1. Section 1 — Trang bìa chính và bìa phụ (Không đánh số trang)
+- **Header đầu trang:** Bảng 2 cột không viền: cột trái đặt Logo trường, cột phải ghi Cơ quan chủ quản và Tên trường viết HOA;
+- **Tiêu đề khối:** Loại báo cáo (`ĐỒ ÁN MÔN HỌC` hoặc `ĐỒ ÁN CHUYÊN NGÀNH`), Tên môn học viết HOA, Tên đề tài viết HOA nổi bật;
+- **Thông tin hướng dẫn & nhóm thực hiện:**
+  + Dòng `Giảng viên hướng dẫn: [Học vị] [Họ tên]`;
+  + Bảng 2 cột `Sinh viên thực hiện | MSSV` căn thẳng hàng (hỗ trợ cả cá nhân lẫn nhóm nhiều thành viên);
+  + Dòng `Lớp: [Mã lớp]`;
+- **Chân trang bìa:** `[Thành phố], [Năm]`.
+
+### 1.2. Section 2 — Phần đầu (Đánh số trang La Mã thường `i, ii, iii, iv...`)
+1. `LỜI MỞ ĐẦU` (đúng 1 đoạn văn duy nhất).
+2. `LỜI CẢM ƠN` (đúng 1 đoạn văn duy nhất).
+3. `NHIỆM VỤ ĐỒ ÁN` (danh sách gạch đầu dòng `- ` liệt kê từng mục tiêu và đầu việc cụ thể).
+4. `NHẬN XÉT CỦA GIẢNG VIÊN` (trang chứa các dòng chấm `....` để giảng viên ghi nhận xét và chấm điểm).
+5. `MỤC LỤC`.
+6. `DANH MỤC HÌNH ẢNH` và `DANH MỤC BẢNG BIỂU` (tạo tự động).
+
+### 1.3. Section 3 — Thân bài 4 Chương chuẩn (Đánh số trang Ả Rập bắt đầu lại từ `1`)
+1. `CHƯƠNG 1: TỔNG QUAN VỀ [CHỦ ĐỀ]` — Khái niệm, lịch sử phát triển, phân loại, cơ chế hoạt động, thực trạng, các nghiên cứu liên quan, mục tiêu, phạm vi nghiên cứu và cấu trúc đồ án.
+2. `CHƯƠNG 2: CƠ SỞ LÝ THUYẾT VÀ CÔNG NGHỆ SỬ DỤNG` — Các khái niệm/giao thức nền tảng, cơ chế bảo vệ hoặc kỹ thuật liên quan và bộ công cụ sử dụng.
+3. `CHƯƠNG 3: KẾT QUẢ THỰC NGHIỆM / TRIỂN KHAI` — Thiết lập môi trường/kiến trúc hệ thống (`Hình 3.1`), từng bước cấu hình/triển khai, kết quả thực thi và bảng/hình đối chiếu đánh giá.
+4. `CHƯƠNG 4: KẾT LUẬN VÀ KIẾN NGHỊ` — Kết luận chung, đánh giá kết quả đạt được, bài học đúc kết, đề xuất giải pháp và hướng phát triển.
+5. `TÀI LIỆU THAM KHẢO` — Đánh số `[1]..[n]`, trình bày đồng nhất 1 chuẩn (IEEE hoặc APA) và sắp xếp theo thứ tự `A -> Z` của tác giả/tổ chức.
 
 ---
 
@@ -34,3 +54,12 @@
   + Hàng tiêu đề đầu tiên của bảng phải bật `tblHeader` (lặp lại tiêu đề nếu bảng sang trang);
   + Mọi hàng của bảng phải bật `cantSplit` để không bị cắt ngang giữa hai trang.
 - **Cập nhật mục lục trong Word trước khi xuất PDF:** Nhấn `Ctrl + A`, nhấn `F9`, chọn `Update entire table`.
+
+---
+
+## 4. CHECKLIST CHỐNG LỖI THỰC TẾ TRƯỚC KHI NỘP
+
+- **Đồng nhất kiểu đánh số tiêu đề mục:** Chọn 1 kiểu duy nhất xuyên suốt toàn bài (ví dụ `1.1.`, `1.1.1.` và `2.1.`, `2.1.1.` đều có dấu chấm sau số mục), tuyệt đối không để chương 1 không có dấu chấm còn chương 2 lại có dấu chấm.
+- **Không bỏ sót placeholder mẫu:** Rà soát và điền đầy đủ các vị trí giữ chỗ như `(Điền tên...)`, `[TODO]`, `[TBD]`.
+- **Không sót ký tự hoặc chữ bị cắt cụt:** Kiểm tra các dòng đứng lẻ chỉ có dấu chấm `.`, dấu `[` hoặc chữ đầu đoạn bị rớt khi copy-paste.
+- **Đối chiếu chéo văn bản với ảnh minh chứng:** Tên tài khoản, địa chỉ IP, tên chiến dịch, đường dẫn và thông số ghi trong phần chữ phải khớp 100% với nội dung hiển thị trên ảnh chụp màn hình.

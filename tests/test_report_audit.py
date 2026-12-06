@@ -166,3 +166,61 @@ def test_cli_exit_codes(tmp_path: Path):
     )
     assert res_bad.returncode == 1
     assert audit_markdown_file(clean_md) == []
+
+
+def test_detects_unfilled_placeholders():
+    samples = [
+        "Chúng em xin cảm ơn thầy/cô (Điền tên Giảng viên hướng dẫn) đã hỗ trợ.",
+        "Mã số sinh viên: [Điền MSSV].",
+        "Phần thực nghiệm sẽ bổ sung TODO sau.",
+        "Thông số cấu hình hiện đang là TBD.",
+    ]
+    for sample in samples:
+        assert "UNFILLED_PLACEHOLDER" in _codes(audit_text(sample)), (
+            f"Expected UNFILLED_PLACEHOLDER for: {sample}"
+        )
+
+
+def test_detects_stray_punctuation_lines():
+    bad = "# CHƯƠNG 3\n\nNội dung chính.\n.\n[\n"
+    issues = [i for i in audit_text(bad) if i.code == "STRAY_LINE"]
+    assert len(issues) == 2
+
+    # Horizontal rules in Markdown must NOT be flagged as stray lines
+    hr = "# CHƯƠNG 1\n\n---\n\nNội dung sạch.\n"
+    assert "STRAY_LINE" not in _codes(audit_text(hr))
+
+
+def test_detects_inconsistent_heading_numbering():
+    mixed = (
+        "## 1.1 Khái niệm\n\n"
+        "Nội dung thứ nhất.\n\n"
+        "## 2.1. Các khái niệm nền tảng\n\n"
+        "Nội dung thứ hai.\n"
+    )
+    assert "HEADING_NUMBERING_INCONSISTENT" in _codes(audit_text(mixed))
+
+    consistent = (
+        "## 1.1. Khái niệm\n\n"
+        "Nội dung thứ nhất.\n\n"
+        "## 2.1. Các khái niệm nền tảng\n\n"
+        "Nội dung thứ hai.\n"
+    )
+    assert "HEADING_NUMBERING_INCONSISTENT" not in _codes(audit_text(consistent))
+
+
+def test_detects_english_translation_gloss_in_parentheses():
+    bad = (
+        "Hệ thống kết hợp kỹ thuật máy tính (Technical Skills) "
+        "và giai đoạn tạo mồi nhử (Payload Creation) với tâm lý khẩn cấp (Urgency)."
+    )
+    gloss_issues = [i for i in audit_text(bad) if i.code == "PAREN_ENGLISH_GLOSS"]
+    assert len(gloss_issues) >= 1
+
+    # Single-use uppercase acronyms and pure numeric/math expressions remain valid
+    ok = (
+        "Hệ thống phát hiện xâm nhập (IPS) dùng thuật toán độ phức tạp O(N+M) "
+        "và xác thực đa yếu tố (2FA) ở bước (1)."
+    )
+    assert "PAREN_ENGLISH_GLOSS" not in _codes(audit_text(ok))
+

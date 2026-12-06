@@ -53,6 +53,13 @@ PAREN_ABUSE_RE = re.compile(
     re.IGNORECASE,
 )
 ACRONYM_IN_PAREN_RE = re.compile(r"\(([A-Z][A-Z0-9-]{1,15})\)")
+PAREN_ENGLISH_GLOSS_RE = re.compile(r"\(([A-Za-z][A-Za-z0-9\s/&'-]{2,})\)")
+UNFILLED_PLACEHOLDER_RE = re.compile(
+    r"\(\s*điền\b[^)]*\)|\[\s*điền\b[^\]]*\]|\b(?:TODO|TBD|FIXME)\b",
+    re.IGNORECASE,
+)
+STRAY_PUNCTUATION_CHARS = {".", ",", ";", ":", "[", "]", "(", ")"}
+NUMBERED_HEADING_RE = re.compile(r"^\s*(?:#{1,4}\s+)?(\d+(?:\.\d+)+)(\.?)\s+\S")
 
 
 @dataclass(frozen=True)
@@ -78,13 +85,45 @@ def _strip_fenced_code_blocks(lines: list[str]) -> list[tuple[int, str]]:
     return result
 
 
-def _audit_line(line: str, location: str, seen_acronyms: dict[str, str]) -> list[AuditIssue]:
+def _audit_line(
+    line: str,
+    location: str,
+    seen_acronyms: dict[str, str],
+    heading_styles: list[tuple[bool, str, str]] | None = None,
+) -> list[AuditIssue]:
     issues: list[AuditIssue] = []
     stripped = line.strip()
     if not stripped:
         return issues
 
     excerpt = stripped[:120]
+
+    if stripped in STRAY_PUNCTUATION_CHARS:
+        issues.append(
+            AuditIssue(
+                code="STRAY_LINE",
+                message=f"Phát hiện ký tự lẻ '{stripped}' đứng riêng một dòng (lỗi copy-paste).",
+                location=location,
+                excerpt=excerpt,
+            )
+        )
+        return issues
+
+    if UNFILLED_PLACEHOLDER_RE.search(stripped):
+        issues.append(
+            AuditIssue(
+                code="UNFILLED_PLACEHOLDER",
+                message="Phát hiện placeholder mẫu chưa điền (Điền tên..., TODO, TBD, FIXME).",
+                location=location,
+                excerpt=excerpt,
+            )
+        )
+
+    if heading_styles is not None:
+        h_match = NUMBERED_HEADING_RE.match(stripped)
+        if h_match:
+            has_dot = h_match.group(2) == "."
+            heading_styles.append((has_dot, location, excerpt))
 
     if LONG_DASH_RE.search(line):
         issues.append(
@@ -158,6 +197,19 @@ def _audit_line(line: str, location: str, seen_acronyms: dict[str, str]) -> list
                 excerpt=excerpt,
             )
         )
+    else:
+        for match in PAREN_ENGLISH_GLOSS_RE.finditer(stripped):
+            inner = match.group(1).strip()
+            if any(ch.islower() for ch in inner) and (inner[0].isupper() or " " in inner):
+                issues.append(
+                    AuditIssue(
+                        code="PAREN_ENGLISH_GLOSS",
+                        message=f"Cấm dịch chú thích tiếng Anh trong ngoặc đơn: '({inner})'.",
+                        location=location,
+                        excerpt=excerpt,
+                    )
+                )
+                break
 
     for match in ACRONYM_IN_PAREN_RE.finditer(stripped):
         acronym = match.group(1)
@@ -179,12 +231,41 @@ def _audit_line(line: str, location: str, seen_acronyms: dict[str, str]) -> list
     return issues
 
 
+def _check_heading_consistency(
+    heading_styles: list[tuple[bool, str, str]],
+) -> list[AuditIssue]:
+    dotted = [item for item in heading_styles if item[0]]
+    plain = [item for item in heading_styles if not item[0]]
+    if dotted and plain:
+        return [
+            AuditIssue(
+                code="HEADING_NUMBERING_INCONSISTENT",
+                message=(
+                    f"Đánh số tiêu đề mục không đồng nhất: có mục có dấu chấm ({dotted[0][1]}) "
+                    f"lẫn mục không dấu chấm ({plain[0][1]})."
+                ),
+                location=plain[0][1],
+                excerpt=f"{plain[0][2]} <> {dotted[0][2]}",
+            )
+        ]
+    return []
+
+
 def audit_text(text: str, source_name: str = "<text>") -> list[AuditIssue]:
     """Audit raw text or Markdown content against Zero-AI and bullet rules."""
     issues: list[AuditIssue] = []
     seen_acronyms: dict[str, str] = {}
+    heading_styles: list[tuple[bool, str, str]] = []
     for line_no, line in _strip_fenced_code_blocks(text.splitlines()):
-        issues.extend(_audit_line(line, f"{source_name}:{line_no}", seen_acronyms))
+        issues.extend(
+            _audit_line(
+                line,
+                f"{source_name}:{line_no}",
+                seen_acronyms,
+                heading_styles=heading_styles,
+            )
+        )
+    issues.extend(_check_heading_consistency(heading_styles))
     return issues
 
 
@@ -217,10 +298,18 @@ def _audit_paragraph_style(
     location: str,
     issues: list[AuditIssue],
     seen_acronyms: dict[str, str],
+    heading_styles: list[tuple[bool, str, str]] | None = None,
 ) -> None:
     text = paragraph.text
     if text.strip() and not _is_code_paragraph(paragraph, document):
-        issues.extend(_audit_line(text, location, seen_acronyms))
+        issues.extend(
+            _audit_line(
+                text,
+                location,
+                seen_acronyms,
+                heading_styles=heading_styles,
+            )
+        )
 
     for run in paragraph.runs:
         if not run.text or not run.text.strip():
@@ -265,6 +354,7 @@ def audit_docx(path: Path) -> list[AuditIssue]:
     document = Document(str(path))
     issues: list[AuditIssue] = []
     seen_acronyms: dict[str, str] = {}
+    heading_styles: list[tuple[bool, str, str]] = []
 
     for idx, paragraph in enumerate(document.paragraphs, start=1):
         _audit_paragraph_style(
@@ -273,7 +363,10 @@ def audit_docx(path: Path) -> list[AuditIssue]:
             f"{path.name}:p{idx}",
             issues,
             seen_acronyms,
+            heading_styles=heading_styles,
         )
+
+    issues.extend(_check_heading_consistency(heading_styles))
 
     for t_idx, table in enumerate(document.tables, start=1):
         if table.rows and not _has_tr_pr_tag(table.rows[0], "tblHeader"):

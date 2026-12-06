@@ -63,6 +63,11 @@ Chi tiết đầy đủ xem tại [banned-patterns.md](./references/banned-patte
 ### Điều 4: Quy chuẩn đặc biệt cho Lời mở đầu, Lời cảm ơn và Tiêu đề
 - **Lời mở đầu & Lời cảm ơn:** Nếu hồ sơ yêu cầu có phần này, mỗi phần phải gói gọn trong **đúng 1 đoạn văn duy nhất**, không xuống dòng tách đoạn.
 - **Tiêu đề mục (Heading 2 & 3):** Phải ngắn gọn (thường dưới 8 từ) để khi tạo Mục lục tự động trong Word không bị rớt xuống 2 dòng.
+- **Nhất quán trước khi nộp (Pre-submission Sanity):**
+  + Dùng thống nhất 1 kiểu đánh số mục xuyên suốt toàn bài (ví dụ `1.1.`, `2.1.` đều có dấu chấm, không trộn `1.1` với `2.1.`);
+  + Không bỏ sót placeholder chưa điền như `(Điền tên...)`, `[TODO]`, `TBD`;
+  + Không để sót ký tự lẻ (`.`, `[`) hoặc chữ bị cắt cụt do copy-paste;
+  + Đối chiếu chéo số liệu, tài khoản, IP và tên chiến dịch giữa phần chữ và ảnh chụp màn hình để khớp 100%.
 
 ---
 

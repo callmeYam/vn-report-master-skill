@@ -1,0 +1,352 @@
+"""Automated Zero-AI style and DOCX formatting auditor for Vietnamese reports.
+
+Usage:
+    python scripts/report_audit.py <report.md|report.docx> [--json]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Iterable
+
+from docx import Document
+
+ALLOWED_FONTS = {"Times New Roman", "Consolas", "Courier New"}
+CODE_FONTS = {"Consolas", "Courier New"}
+
+FORBIDDEN_BULLET_RE = re.compile(r"^\s*(?:•|\*\s|◦|▪|▫|➢|➤|➔)")
+LONG_DASH_RE = re.compile(r"[—–]")
+FORBIDDEN_OPENING_RE = re.compile(
+    r"^(?:trong bối cảnh|trong kỷ nguyên|trong thời đại|trong những năm gần đây|trong xu thế)\b",
+    re.IGNORECASE,
+)
+STARTER_CONNECTOR_RE = re.compile(
+    r"(?:^|[.!?]\s+)(?:ngoài ra,|hơn nữa,|đáng chú ý,|đáng chú ý là\b|quan trọng là\b|tóm lại,|nhìn chung,|kết quả là,)",
+    re.IGNORECASE,
+)
+NEGATIVE_PARALLELISM_RE = re.compile(
+    r"\b(?:không chỉ\s+.+?\s+mà còn|không đơn thuần\s+.+?\s+mà là|không phải\s+.+?\s+mà là)\b",
+    re.IGNORECASE,
+)
+BANNED_PHRASE_PATTERNS = [
+    re.compile(r"\bđi sâu vào\b", re.IGNORECASE),
+    re.compile(r"\btấm thảm\b", re.IGNORECASE),
+    re.compile(r"\bbức tranh đa sắc\b", re.IGNORECASE),
+    re.compile(r"\bbức tranh công nghệ\b", re.IGNORECASE),
+    re.compile(r"\bminh chứng sống\b", re.IGNORECASE),
+    re.compile(r"\bđóng vai trò như(?:\s+là)?\b", re.IGNORECASE),
+    re.compile(r"\btự hào sở hữu\b", re.IGNORECASE),
+    re.compile(r"\btiêu chuẩn vàng\b", re.IGNORECASE),
+    re.compile(r"\bhoàn thành trọn vẹn 100%", re.IGNORECASE),
+    re.compile(r"\bqua đó góp phần\b", re.IGNORECASE),
+    re.compile(r"\btạo tiền đề cho\b", re.IGNORECASE),
+    re.compile(r"\btọa lạc tại trái tim\b", re.IGNORECASE),
+    re.compile(r"\b(?:delve|tapestry|pivotal|crucial|testament|underscore|vibrant)\b", re.IGNORECASE),
+]
+PAREN_ABUSE_RE = re.compile(
+    r"\(\s*(?:ví dụ\s*:|chẳng hạn\b|e\.g\.|i\.e\.)",
+    re.IGNORECASE,
+)
+ACRONYM_IN_PAREN_RE = re.compile(r"\(([A-Z][A-Z0-9-]{1,15})\)")
+
+
+@dataclass(frozen=True)
+class AuditIssue:
+    """Single audit violation found in a Markdown or DOCX report."""
+
+    code: str
+    message: str
+    location: str
+    excerpt: str = ""
+
+
+def _strip_fenced_code_blocks(lines: list[str]) -> list[tuple[int, str]]:
+    """Return (1-based line number, text) pairs outside fenced ``` code blocks."""
+    result: list[tuple[int, str]] = []
+    in_code = False
+    for idx, line in enumerate(lines, start=1):
+        if line.strip().startswith("```"):
+            in_code = not in_code
+            continue
+        if not in_code:
+            result.append((idx, line))
+    return result
+
+
+def _audit_line(line: str, location: str, seen_acronyms: dict[str, str]) -> list[AuditIssue]:
+    issues: list[AuditIssue] = []
+    stripped = line.strip()
+    if not stripped:
+        return issues
+
+    excerpt = stripped[:120]
+
+    if LONG_DASH_RE.search(line):
+        issues.append(
+            AuditIssue(
+                code="DASH_LONG",
+                message="Phát hiện gạch ngang dài em dash (—) hoặc en dash (–).",
+                location=location,
+                excerpt=excerpt,
+            )
+        )
+
+    if FORBIDDEN_BULLET_RE.match(line):
+        issues.append(
+            AuditIssue(
+                code="FORBIDDEN_BULLET",
+                message="Phát hiện đầu dòng cấm (•, *, ký tự đặc biệt); phải dùng '- ' hoặc '  + '.",
+                location=location,
+                excerpt=excerpt,
+            )
+        )
+
+    if FORBIDDEN_OPENING_RE.match(stripped):
+        issues.append(
+            AuditIssue(
+                code="FORBIDDEN_OPENING",
+                message="Cấm mở đầu đoạn bằng 'Trong bối cảnh / thời đại / kỷ nguyên...'.",
+                location=location,
+                excerpt=excerpt,
+            )
+        )
+
+    if STARTER_CONNECTOR_RE.search(stripped):
+        issues.append(
+            AuditIssue(
+                code="STARTER_CONNECTOR",
+                message="Phát hiện từ nối công thức đầu câu kiểu AI (Ngoài ra, Hơn nữa, Tóm lại...).",
+                location=location,
+                excerpt=excerpt,
+            )
+        )
+
+    if NEGATIVE_PARALLELISM_RE.search(stripped):
+        issues.append(
+            AuditIssue(
+                code="NEGATIVE_PARALLELISM",
+                message="Phát hiện cấu trúc phủ định song hành kiểu AI ('Không chỉ... mà còn...').",
+                location=location,
+                excerpt=excerpt,
+            )
+        )
+
+    for pattern in BANNED_PHRASE_PATTERNS:
+        match = pattern.search(stripped)
+        if match:
+            issues.append(
+                AuditIssue(
+                    code="BANNED_PHRASE",
+                    message=f"Phát hiện cụm từ AI bị cấm: '{match.group(0)}'.",
+                    location=location,
+                    excerpt=excerpt,
+                )
+            )
+            break
+
+    if PAREN_ABUSE_RE.search(stripped):
+        issues.append(
+            AuditIssue(
+                code="PAREN_ABUSE",
+                message="Cấm chêm ví dụ hoặc giải thích lặt vặt trong dấu ngoặc đơn ().",
+                location=location,
+                excerpt=excerpt,
+            )
+        )
+
+    for match in ACRONYM_IN_PAREN_RE.finditer(stripped):
+        acronym = match.group(1)
+        if acronym in seen_acronyms:
+            issues.append(
+                AuditIssue(
+                    code="PAREN_REPEATED_ACRONYM",
+                    message=(
+                        f"Từ viết tắt ({acronym}) lặp lại trong ngoặc đơn; "
+                        f"đã khai báo lần đầu tại {seen_acronyms[acronym]}."
+                    ),
+                    location=location,
+                    excerpt=excerpt,
+                )
+            )
+        else:
+            seen_acronyms[acronym] = location
+
+    return issues
+
+
+def audit_text(text: str, source_name: str = "<text>") -> list[AuditIssue]:
+    """Audit raw text or Markdown content against Zero-AI and bullet rules."""
+    issues: list[AuditIssue] = []
+    seen_acronyms: dict[str, str] = {}
+    for line_no, line in _strip_fenced_code_blocks(text.splitlines()):
+        issues.extend(_audit_line(line, f"{source_name}:{line_no}", seen_acronyms))
+    return issues
+
+
+def audit_markdown_file(path: Path) -> list[AuditIssue]:
+    """Audit a Markdown file on disk."""
+    content = path.read_text(encoding="utf-8")
+    return audit_text(content, source_name=path.name)
+
+
+def _effective_run_font(run, paragraph, document: Document) -> str | None:
+    if run.font.name:
+        return run.font.name
+    if paragraph.style and paragraph.style.font and paragraph.style.font.name:
+        return paragraph.style.font.name
+    if "Normal" in document.styles and document.styles["Normal"].font.name:
+        return document.styles["Normal"].font.name
+    return None
+
+
+def _is_code_paragraph(paragraph, document: Document) -> bool:
+    for run in paragraph.runs:
+        if run.text and _effective_run_font(run, paragraph, document) in CODE_FONTS:
+            return True
+    return False
+
+
+def _audit_paragraph_style(
+    paragraph,
+    document: Document,
+    location: str,
+    issues: list[AuditIssue],
+    seen_acronyms: dict[str, str],
+) -> None:
+    text = paragraph.text
+    if text.strip() and not _is_code_paragraph(paragraph, document):
+        issues.extend(_audit_line(text, location, seen_acronyms))
+
+    for run in paragraph.runs:
+        if not run.text or not run.text.strip():
+            continue
+        font_name = _effective_run_font(run, paragraph, document)
+        if font_name not in ALLOWED_FONTS:
+            issues.append(
+                AuditIssue(
+                    code="DOCX_FONT",
+                    message=f"Font '{font_name or 'default'}' không phải Times New Roman.",
+                    location=location,
+                    excerpt=run.text.strip()[:80],
+                )
+            )
+            break
+
+    for run in paragraph.runs:
+        if not run.text or not run.text.strip():
+            continue
+        color_rgb = run.font.color.rgb if run.font.color else None
+        if color_rgb is not None and str(color_rgb).upper() != "000000":
+            issues.append(
+                AuditIssue(
+                    code="DOCX_COLOR",
+                    message=f"Màu chữ #{str(color_rgb).upper()} không phải đen tuyệt đối #000000.",
+                    location=location,
+                    excerpt=run.text.strip()[:80],
+                )
+            )
+            break
+
+
+def _has_tr_pr_tag(row, tag_suffix: str) -> bool:
+    trPr = row._tr.trPr
+    if trPr is None:
+        return False
+    return any(child.tag.endswith(tag_suffix) for child in trPr)
+
+
+def audit_docx(path: Path) -> list[AuditIssue]:
+    """Audit a .docx file for Zero-AI text rules, fonts, colors, and table layout."""
+    document = Document(str(path))
+    issues: list[AuditIssue] = []
+    seen_acronyms: dict[str, str] = {}
+
+    for idx, paragraph in enumerate(document.paragraphs, start=1):
+        _audit_paragraph_style(
+            paragraph,
+            document,
+            f"{path.name}:p{idx}",
+            issues,
+            seen_acronyms,
+        )
+
+    for t_idx, table in enumerate(document.tables, start=1):
+        if table.rows and not _has_tr_pr_tag(table.rows[0], "tblHeader"):
+            issues.append(
+                AuditIssue(
+                    code="DOCX_TABLE_HEADER",
+                    message="Hàng tiêu đề bảng thiếu thuộc tính w:tblHeader.",
+                    location=f"{path.name}:table{t_idx}:row1",
+                )
+            )
+        for r_idx, row in enumerate(table.rows, start=1):
+            if not _has_tr_pr_tag(row, "cantSplit"):
+                issues.append(
+                    AuditIssue(
+                        code="DOCX_TABLE_CANTSPLIT",
+                        message="Hàng trong bảng thiếu thuộc tính w:cantSplit (dễ bị tách đôi khi sang trang).",
+                        location=f"{path.name}:table{t_idx}:row{r_idx}",
+                    )
+                )
+            for c_idx, cell in enumerate(row.cells, start=1):
+                for p_idx, paragraph in enumerate(cell.paragraphs, start=1):
+                    _audit_paragraph_style(
+                        paragraph,
+                        document,
+                        f"{path.name}:table{t_idx}:r{r_idx}c{c_idx}:p{p_idx}",
+                        issues,
+                        seen_acronyms,
+                    )
+
+    return issues
+
+
+def audit_paths(paths: Iterable[Path]) -> list[AuditIssue]:
+    """Dispatch audit across Markdown, text, and DOCX files."""
+    all_issues: list[AuditIssue] = []
+    for path in paths:
+        suffix = path.suffix.lower()
+        if suffix == ".docx":
+            all_issues.extend(audit_docx(path))
+        else:
+            all_issues.extend(audit_markdown_file(path))
+    return all_issues
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Kiểm định văn phong Zero-AI và chuẩn định dạng DOCX cho báo cáo."
+    )
+    parser.add_argument("files", nargs="+", type=Path, help="Đường dẫn file .md hoặc .docx cần kiểm tra.")
+    parser.add_argument("--json", action="store_true", dest="as_json", help="Xuất kết quả dạng JSON.")
+    args = parser.parse_args(argv)
+
+    missing = [p for p in args.files if not p.exists()]
+    if missing:
+        for p in missing:
+            print(f"ERROR: Không tìm thấy file: {p}", file=sys.stderr)
+        return 2
+
+    issues = audit_paths(args.files)
+
+    if args.as_json:
+        print(json.dumps([asdict(i) for i in issues], ensure_ascii=False, indent=2))
+    else:
+        if not issues:
+            print("PASS: Không phát hiện lỗi văn phong AI hoặc lỗi định dạng.")
+        else:
+            print(f"FAIL: Phát hiện {len(issues)} lỗi:")
+            for issue in issues:
+                detail = f" | {issue.excerpt}" if issue.excerpt else ""
+                print(f"- [{issue.code}] ({issue.location}) {issue.message}{detail}")
+
+    return 0 if not issues else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

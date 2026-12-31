@@ -1,10 +1,11 @@
 ---
 name: vn-report-master
 description: >-
-  Bộ tiêu chuẩn và công cụ viết báo cáo tiếng Việt không mùi AI (Zero-AI Writing),
-  chuẩn hóa gạch đầu dòng theo Nghị định 30/2020/NĐ-CP, hỗ trợ 3 hồ sơ báo cáo
-  (Đồ án/Đề cương học thuật, Lab thực hành kỹ thuật, Kiểm thử UI/Pentest),
-  tích hợp công cụ chuyển Markdown sang Word (.docx) và kiểm định tự động đầu ra.
+  Bộ tiêu chuẩn và công cụ viết báo cáo tiếng Việt không mùi AI (Zero-AI Writing v2),
+  chuẩn hóa gạch đầu dòng theo Nghị định 30/2020/NĐ-CP, hỗ trợ 3 hồ sơ báo cáo mặc định
+  (Đồ án/Đề cương học thuật, Lab thực hành kỹ thuật, Kiểm thử UI/Pentest), cộng module
+  tùy chọn khoanh số chú thích ảnh (chỉ kích hoạt khi người dùng yêu cầu), công cụ xuất
+  Markdown sang Word (.docx/.pdf) và kiểm định tự động đầu ra.
 ---
 
 # VN-REPORT-MASTER: BỘ SKILL VIẾT BÁO CÁO CHUẨN CON NGƯỜI
@@ -17,9 +18,12 @@ Skill này chuẩn hóa toàn bộ quy trình từ lập dàn ý, soạn thảo 
 
 Trước khi viết bất kỳ dòng nào, xác định đúng loại báo cáo và đọc file hồ sơ tương ứng trong thư mục `profiles/`:
 
-- **Đề cương, khóa luận, báo cáo đồ án học thuật:** Đọc [academic-thesis.md](./profiles/academic-thesis.md)
-- **Báo cáo bài tập thực hành / Lab kỹ thuật:** Đọc [lab-practical.md](./profiles/lab-practical.md)
-- **Báo cáo kiểm thử UI, kiểm thử chức năng, Pentest:** Đọc [qa-pentest.md](./profiles/qa-pentest.md)
+- **Đề cương, khóa luận, báo cáo đồ án học thuật (mặc định v1):** Đọc [academic-thesis.md](./profiles/academic-thesis.md)
+- **Báo cáo bài tập thực hành / Lab kỹ thuật (mặc định v1):** Đọc [lab-practical.md](./profiles/lab-practical.md)
+- **Báo cáo kiểm thử UI, kiểm thử chức năng, Pentest (mặc định v1):** Đọc [qa-pentest.md](./profiles/qa-pentest.md)
+
+### Module tùy chọn (OPT-IN — mặc định TẮT)
+- **Khoanh khung đỏ đánh số chú thích trên ảnh (`(1), (2)...`):** Đọc [annotated-evidence.md](./profiles/annotated-evidence.md). **Chỉ kích hoạt** khi người dùng yêu cầu rõ ràng việc khoanh số/chú thích trực tiếp trên ảnh chụp màn hình (ví dụ: walkthrough phân tích mã độc hoặc reverse engineering). Mọi báo cáo bình thường giữ nguyên quy trình chuẩn v1, KHÔNG tự động vẽ khung đỏ lên ảnh.
 
 ---
 
@@ -37,9 +41,10 @@ Trước khi viết bất kỳ dòng nào, xác định đúng loại báo cáo 
 ### Điều 1: Từ vựng và từ nối bị cấm
 Chi tiết đầy đủ xem tại [banned-patterns.md](./references/banned-patterns.md). Các nhóm cấm tuyệt đối:
 - **Mở đầu bằng "Trong...":** Cấm mở đầu Lời mở đầu hoặc đoạn văn dẫn nhập bằng *"Trong bối cảnh..."*, *"Trong kỷ nguyên..."*, *"Trong thời đại..."*, *"Trong những năm gần đây..."*.
-- **Từ vựng đặc trưng AI:** *Đi sâu vào (delve), tấm thảm / bức tranh đa sắc (tapestry), bối cảnh / cảnh quan nghĩa bóng (landscape), then chốt / tối quan trọng (crucial, pivotal), minh chứng sống (testament), thúc đẩy / nuôi dưỡng (foster), làm nổi bật / nhấn mạnh (underscore, highlight), phong phú / sống động (vibrant), tỉ mỉ (meticulously), kiên định (unwavering)*.
-- **Từ nối công thức đầu câu:** *Ngoài ra (Additionally), Hơn nữa (Furthermore, Moreover), Đáng chú ý là (Notably), Quan trọng là (Importantly), Tóm lại (In conclusion, Overall, Ultimately), Kết quả là (Consequently)*.
+- **Từ vựng đặc trưng AI:** *Đi sâu vào (delve), tấm thảm / bức tranh đa sắc (tapestry), bối cảnh / cảnh quan nghĩa bóng (landscape), then chốt / tối quan trọng (crucial, pivotal), minh chứng sống (testament), minh chứng rõ nét, có thể thấy rằng, một cách toàn diện, vai trò quan trọng, qua đó cho thấy, nhằm mục đích, thúc đẩy / nuôi dưỡng (foster), làm nổi bật / nhấn mạnh (underscore, highlight), phong phú / sống động (vibrant), tỉ mỉ (meticulously), kiên định (unwavering)*.
+- **Từ nối công thức đầu câu:** *Ngoài ra (Additionally), Bên cạnh đó, Hơn nữa (Furthermore, Moreover), Đáng chú ý là (Notably), Quan trọng là (Importantly), Tóm lại (In conclusion, Overall, Ultimately), Kết luận lại, Kết quả là (Consequently)*.
 - **Tô hồng (Puffery):** *Tọa lạc tại trái tim của, mang tính đột phá, tự hào sở hữu, tiêu chuẩn vàng, vượt trội, hoàn thành trọn vẹn 100%*.
+- **Cấm khai báo AI trong báo cáo nộp (Zero AI Disclosure):** Tuyệt đối không chèn mục *"Khai báo công cụ trí tuệ nhân tạo"* hay bất kỳ câu nào nhắc đến việc AI hỗ trợ viết báo cáo.
 
 ### Điều 2: Cú pháp và ngữ pháp
 - **Động từ nối giản dị:** Dùng **là** hoặc **có** thay cho *đóng vai trò như là*, *đứng vững như*, *đại diện cho*, *sở hữu*.
@@ -65,6 +70,8 @@ Chi tiết đầy đủ xem tại [banned-patterns.md](./references/banned-patte
 - **Tiêu đề mục (Heading 2 & 3):** Phải ngắn gọn (thường dưới 8 từ) để khi tạo Mục lục tự động trong Word không bị rớt xuống 2 dòng.
 - **Nhất quán trước khi nộp (Pre-submission Sanity):**
   + Dùng thống nhất 1 kiểu đánh số mục xuyên suốt toàn bài (ví dụ `1.1.`, `2.1.` đều có dấu chấm, không trộn `1.1` với `2.1.`);
+  + Không để dư khoảng trắng trong nhãn hình/bảng (dùng `Hình 2.1.`, `Bảng 2.1.`, không dùng `Hình 2. 1.`) và không để dấu chấm đôi `..` cuối câu;
+  + Không lặp lại nguyên văn nội dung bảng trong đoạn văn; mỗi dòng bảng giải thích gọn 1 dòng kèm tên công cụ;
   + Không bỏ sót placeholder chưa điền như `(Điền tên...)`, `[TODO]`, `TBD`;
   + Không để sót ký tự lẻ (`.`, `[`) hoặc chữ bị cắt cụt do copy-paste;
   + Đối chiếu chéo số liệu, tài khoản, IP và tên chiến dịch giữa phần chữ và ảnh chụp màn hình để khớp 100%.
@@ -77,21 +84,27 @@ Khi xuất tài liệu Word bằng `scripts/md2docx.py` hoặc chỉnh sửa fil
 - **Font chữ:** Thống nhất `Times New Roman` trên cả 4 thuộc tính XML (`w:ascii`, `w:hAnsi`, `w:eastAsia`, `w:cs`); riêng khối mã nguồn dùng `Consolas`.
 - **Màu sắc:** Toàn bộ văn bản, tiêu đề, danh sách và chữ trong bảng phải dùng màu đen tuyệt đối `#000000`.
 - **Bảng biểu:** Bắt buộc bật `w:tblHeader` cho hàng tiêu đề đầu tiên và `w:cantSplit` cho mọi hàng trong bảng để bảng không bị xé ngang qua trang mới.
+- **Ảnh minh chứng độ phân giải gốc (Full-res Anti-blur):** Luôn sao chép ảnh PNG gốc từ thư mục nguồn (`shutil.copy2`) thay vì dùng ảnh bị nén qua khung chat; chèn ảnh rộng khoảng `15.5 cm` (`~6.1–6.5 inch`) và kiểm tra kích thước PNG nhúng trong `word/media/`.
+- **An toàn khi lưu file và xuất PDF:** Khi file `.docx`/`.pdf` đích đang bị khóa mở, script tự chuyển sang tên file dự phòng (`_v2`) thay vì ghi lỗi đè hỏng file.
 - **Số trang & Phân đoạn:** Thực hiện đúng quy tắc Section Break theo từng hồ sơ trong `profiles/`.
 
 ---
 
 ## 5. QUY TRÌNH THỰC THI 4 BƯỚC KÈM KIỂM ĐỊNH TỰ ĐỘNG
 
-1. **Bước 1 — Chọn hồ sơ & thu thập bằng chứng:** Xác định 1 trong 3 hồ sơ ở mục 1; liệt kê số liệu, mốc thời gian, câu lệnh, ảnh minh chứng và trích nguồn chính xác.
+1. **Bước 1 — Chọn hồ sơ & thu thập bằng chứng:** Xác định 1 trong 3 hồ sơ mặc định ở mục 1 (chỉ nạp thêm `profiles/annotated-evidence.md` khi người dùng yêu cầu khoanh số trên ảnh); liệt kê số liệu, mốc thời gian, câu lệnh, ảnh gốc và trích nguồn chính xác.
 2. **Bước 2 — Soạn thảo Markdown sạch:** Viết nội dung vào file `.md` theo đúng quy chuẩn văn phong Zero-AI và gạch đầu dòng `- ` / `  + `.
-3. **Bước 3 — Chuyển sang `.docx` (nếu cần nộp Word):**
+3. **Bước 3 — Chuyển sang `.docx` (và tùy chọn `.pdf` trên Windows có Microsoft Word):**
    ```bash
-   python scripts/md2docx.py --input report.md --output report.docx --profile academic
+   python scripts/md2docx.py --input report.md --output report.docx --profile academic --image-width 15.5
+   # Tùy chọn xuất PDF qua Word COM:
+   python scripts/md2docx.py --input report.md --output report.docx --profile lab --pdf
    ```
-4. **Bước 4 — Chạy kiểm định tự động trước khi bàn giao:**
+4. **Bước 4 — Chạy kiểm định tự động & chờ người dùng duyệt trước khi đóng gói `.zip`:**
    ```bash
    python scripts/report_audit.py report.md
-   python scripts/report_audit.py report.docx
+   python scripts/report_audit.py report.docx --check-images-dir ./raw_imgs
+   # Chỉ thêm cờ dưới khi bật module khoanh số tùy chọn:
+   python scripts/report_audit.py report.docx --check-images-dir ./annotated_imgs --annotations-json annotations.json
    ```
-   Chỉ bàn giao khi `report_audit.py` trả về mã thoát `0` (không còn lỗi văn phong AI, lỗi ngoặc đơn, lỗi bullet `•`, sai font hoặc bảng thiếu `cantSplit`).
+   Chỉ bàn giao khi `report_audit.py` trả về mã thoát `0`, và **chỉ nén file `.zip` nộp bài sau khi người dùng đã xem duyệt bản Word/PDF**.

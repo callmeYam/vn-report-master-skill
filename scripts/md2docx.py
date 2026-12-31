@@ -207,6 +207,7 @@ def _render_markdown(
     profile: str,
     body_size: float,
     base_dir: Path | None = None,
+    image_width_cm: float = 15.5,
 ) -> None:
     lines = markdown.splitlines()
     first_line_cm = PROFILE_DEFAULTS[profile]["first_line_cm"]
@@ -247,7 +248,7 @@ def _render_markdown(
             if img_path.exists():
                 pic_para = document.add_paragraph()
                 pic_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                pic_para.add_run().add_picture(str(img_path), width=Cm(12.0))
+                pic_para.add_run().add_picture(str(img_path), width=Cm(image_width_cm))
                 if caption:
                     cap_para = document.add_paragraph()
                     cap_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -320,6 +321,53 @@ def _render_markdown(
         i += 1
 
 
+def save_docx_with_fallback(document: Document, output_path: Path) -> Path:
+    """Save DOCX, falling back to *_v2.docx, *_v3.docx if target is locked."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    candidate = output_path
+    counter = 2
+    while True:
+        try:
+            document.save(str(candidate))
+            return candidate
+        except PermissionError:
+            candidate = output_path.with_name(f"{output_path.stem}_v{counter}{output_path.suffix}")
+            counter += 1
+
+
+def export_docx_to_pdf(docx_path: Path, pdf_path: Path | None = None) -> Path:
+    """Export DOCX to PDF via Microsoft Word COM on Windows with locked-file fallback."""
+    target = pdf_path if pdf_path is not None else docx_path.with_suffix(".pdf")
+    try:
+        import win32com.client  # type: ignore[import-not-found]
+    except ImportError as exc:
+        raise RuntimeError(
+            "Không tìm thấy pywin32 (win32com.client) để xuất PDF qua Microsoft Word."
+        ) from exc
+
+    word = win32com.client.DispatchEx("Word.Application")
+    word.Visible = False
+    word.DisplayAlerts = 0
+    doc = None
+    try:
+        doc = word.Documents.Open(str(docx_path.resolve()), ReadOnly=True)
+        candidate = target.resolve()
+        counter = 2
+        while True:
+            try:
+                doc.ExportAsFixedFormat(str(candidate), 17)  # 17 = wdExportFormatPDF
+                return candidate
+            except Exception:
+                if counter > 10:
+                    raise
+                candidate = target.with_name(f"{target.stem}_v{counter}{target.suffix}").resolve()
+                counter += 1
+    finally:
+        if doc is not None:
+            doc.Close(False)
+        word.Quit()
+
+
 def convert_markdown_to_docx(
     markdown_texts: Sequence[str],
     output_path: Path,
@@ -328,6 +376,7 @@ def convert_markdown_to_docx(
     footer_text: str | None = None,
     font_size: float | None = None,
     base_dir: Path | None = None,
+    image_width_cm: float = 15.5,
 ) -> Path:
     """Build a formatted .docx document from one or more Markdown strings."""
     if profile not in PROFILE_DEFAULTS:
@@ -342,11 +391,16 @@ def convert_markdown_to_docx(
     for idx, text in enumerate(markdown_texts):
         if idx > 0:
             document.add_page_break()
-        _render_markdown(document, text, profile=profile, body_size=body_size, base_dir=base_dir)
+        _render_markdown(
+            document,
+            text,
+            profile=profile,
+            body_size=body_size,
+            base_dir=base_dir,
+            image_width_cm=image_width_cm,
+        )
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    document.save(str(output_path))
-    return output_path
+    return save_docx_with_fallback(document, output_path)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -364,6 +418,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--template", type=Path, default=None, help="File .docx mẫu tùy chọn.")
     parser.add_argument("--footer", default=None, help="Nội dung chân trang tùy chọn.")
     parser.add_argument("--font-size", type=float, default=None, help="Cỡ chữ thân bài (pt).")
+    parser.add_argument(
+        "--image-width",
+        type=float,
+        default=15.5,
+        help="Độ rộng ảnh nhúng tính bằng cm (mặc định: 15.5 cm).",
+    )
+    parser.add_argument(
+        "--pdf",
+        action="store_true",
+        help="Xuất thêm file PDF bằng Microsoft Word COM (chỉ Windows có Word).",
+    )
     args = parser.parse_args(argv)
 
     missing = [p for p in args.input if not p.exists()]
@@ -377,7 +442,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     texts = [p.read_text(encoding="utf-8") for p in args.input]
-    convert_markdown_to_docx(
+    saved_docx = convert_markdown_to_docx(
         markdown_texts=texts,
         output_path=args.output,
         profile=args.profile,
@@ -385,8 +450,12 @@ def main(argv: list[str] | None = None) -> int:
         footer_text=args.footer,
         font_size=args.font_size,
         base_dir=args.input[0].parent,
+        image_width_cm=args.image_width,
     )
-    print(f"OK: Đã xuất báo cáo tại {args.output}")
+    print(f"OK: Đã xuất báo cáo tại {saved_docx}")
+    if args.pdf:
+        saved_pdf = export_docx_to_pdf(saved_docx)
+        print(f"OK: Đã xuất PDF tại {saved_pdf}")
     return 0
 
 

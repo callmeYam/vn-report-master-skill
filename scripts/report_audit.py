@@ -9,10 +9,12 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import struct
 import sys
+import zipfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Iterable
+from typing import Any, Iterable, Mapping
 
 from docx import Document
 
@@ -26,11 +28,16 @@ FORBIDDEN_OPENING_RE = re.compile(
     re.IGNORECASE,
 )
 STARTER_CONNECTOR_RE = re.compile(
-    r"(?:^|[.!?]\s+)(?:ngoài ra,|hơn nữa,|đáng chú ý,|đáng chú ý là\b|quan trọng là\b|tóm lại,|nhìn chung,|kết quả là,)",
+    r"(?:^|[.!?]\s+)(?:ngoài ra,|bên cạnh đó,|hơn nữa,|đáng chú ý,|đáng chú ý là\b|quan trọng là\b|tóm lại,|nhìn chung,|kết luận lại,|kết quả là,)",
     re.IGNORECASE,
 )
 NEGATIVE_PARALLELISM_RE = re.compile(
     r"\b(?:không chỉ\s+.+?\s+mà còn|không đơn thuần\s+.+?\s+mà là|không phải\s+.+?\s+mà là)\b",
+    re.IGNORECASE,
+)
+AI_DISCLOSURE_RE = re.compile(
+    r"(?:khai báo công cụ trí tuệ nhân tạo|sự hỗ trợ của\s+ai\b|được viết bởi\s+ai\b|"
+    r"sử dụng chatgpt\b|sử dụng trí tuệ nhân tạo để viết)",
     re.IGNORECASE,
 )
 BANNED_PHRASE_PATTERNS = [
@@ -39,6 +46,12 @@ BANNED_PHRASE_PATTERNS = [
     re.compile(r"\bbức tranh đa sắc\b", re.IGNORECASE),
     re.compile(r"\bbức tranh công nghệ\b", re.IGNORECASE),
     re.compile(r"\bminh chứng sống\b", re.IGNORECASE),
+    re.compile(r"\bminh chứng rõ nét\b", re.IGNORECASE),
+    re.compile(r"\bcó thể thấy rằng\b", re.IGNORECASE),
+    re.compile(r"\bmột cách toàn diện\b", re.IGNORECASE),
+    re.compile(r"\bvai trò quan trọng\b", re.IGNORECASE),
+    re.compile(r"\bqua đó cho thấy\b", re.IGNORECASE),
+    re.compile(r"\bnhằm mục đích\b", re.IGNORECASE),
     re.compile(r"\bđóng vai trò như(?:\s+là)?\b", re.IGNORECASE),
     re.compile(r"\btự hào sở hữu\b", re.IGNORECASE),
     re.compile(r"\btiêu chuẩn vàng\b", re.IGNORECASE),
@@ -48,6 +61,10 @@ BANNED_PHRASE_PATTERNS = [
     re.compile(r"\btọa lạc tại trái tim\b", re.IGNORECASE),
     re.compile(r"\b(?:delve|tapestry|pivotal|crucial|testament|underscore|vibrant)\b", re.IGNORECASE),
 ]
+CAPTION_SPACING_RE = re.compile(r"\b(?:Hình|Bảng)\s+\d+\.\s+\d+\b")
+DOUBLE_PERIOD_RE = re.compile(r"(?<![./\\])\.\.(?![./\\])")
+INLINE_CODE_RE = re.compile(r"`[^`]*`")
+ANNOTATION_BULLET_RE = re.compile(r"^-\s*\((\d+)\)")
 PAREN_ABUSE_RE = re.compile(
     r"\(\s*(?:ví dụ\s*:|chẳng hạn\b|e\.g\.|i\.e\.)",
     re.IGNORECASE,
@@ -150,6 +167,37 @@ def _audit_line(
             AuditIssue(
                 code="FORBIDDEN_OPENING",
                 message="Cấm mở đầu đoạn bằng 'Trong bối cảnh / thời đại / kỷ nguyên...'.",
+                location=location,
+                excerpt=excerpt,
+            )
+        )
+
+    if AI_DISCLOSURE_RE.search(stripped):
+        issues.append(
+            AuditIssue(
+                code="AI_DISCLOSURE",
+                message="Cấm chèn mục khai báo AI hoặc nhắc đến AI hỗ trợ trong báo cáo nộp.",
+                location=location,
+                excerpt=excerpt,
+            )
+        )
+
+    if CAPTION_SPACING_RE.search(stripped):
+        issues.append(
+            AuditIssue(
+                code="CAPTION_SPACING",
+                message="Dư khoảng trắng trong nhãn hình/bảng (ví dụ dùng 'Hình 2.1.' thay vì 'Hình 2. 1.').",
+                location=location,
+                excerpt=excerpt,
+            )
+        )
+
+    cleaned_for_dots = INLINE_CODE_RE.sub("", stripped)
+    if DOUBLE_PERIOD_RE.search(cleaned_for_dots):
+        issues.append(
+            AuditIssue(
+                code="DOUBLE_PERIOD",
+                message="Phát hiện dấu chấm đôi '..' (dư dấu chấm cuối câu hoặc lỗi gõ).",
                 location=location,
                 excerpt=excerpt,
             )
@@ -349,8 +397,113 @@ def _has_tr_pr_tag(row, tag_suffix: str) -> bool:
     return any(child.tag.endswith(tag_suffix) for child in trPr)
 
 
-def audit_docx(path: Path) -> list[AuditIssue]:
-    """Audit a .docx file for Zero-AI text rules, fonts, colors, and table layout."""
+def _png_dimensions_from_bytes(data: bytes) -> tuple[int, int] | None:
+    if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    width, height = struct.unpack(">II", data[16:24])
+    return width, height
+
+
+def _check_embedded_png_dimensions(docx_path: Path, expected_images_dir: Path) -> list[AuditIssue]:
+    expected_dims: dict[str, tuple[int, int]] = {}
+    for img_file in sorted(expected_images_dir.glob("*.png")):
+        dims = _png_dimensions_from_bytes(img_file.read_bytes()[:24])
+        if dims is not None:
+            expected_dims[img_file.name] = dims
+
+    if not expected_dims:
+        return []
+
+    embedded_dims: set[tuple[int, int]] = set()
+    with zipfile.ZipFile(docx_path, "r") as zf:
+        for member in zf.namelist():
+            if member.startswith("word/media/") and member.lower().endswith(".png"):
+                dims = _png_dimensions_from_bytes(zf.read(member)[:24])
+                if dims is not None:
+                    embedded_dims.add(dims)
+
+    issues: list[AuditIssue] = []
+    for name, dims in expected_dims.items():
+        if dims not in embedded_dims:
+            issues.append(
+                AuditIssue(
+                    code="DOCX_IMAGE_RES_MISMATCH",
+                    message=(
+                        f"Không tìm thấy ảnh PNG đúng độ phân giải gốc {dims[0]}x{dims[1]} "
+                        f"cho '{name}' trong word/media/."
+                    ),
+                    location=f"{docx_path.name}:media:{name}",
+                )
+            )
+    return issues
+
+
+def _extract_expected_box_nums(box_list: Iterable[Any]) -> list[int]:
+    nums: list[int] = []
+    for box in box_list:
+        if isinstance(box, Mapping):
+            nums.append(int(box["num"]))
+        elif len(box) >= 5:
+            nums.append(int(box[4]))
+    return sorted(nums)
+
+
+def _check_annotation_box_matches(
+    document: Document,
+    docx_name: str,
+    annotations_config: Mapping[str, Iterable[Any]],
+) -> list[AuditIssue]:
+    fig_bullets: list[list[int]] = []
+    for paragraph in document.paragraphs:
+        has_pic = bool(
+            paragraph._p.findall(".//{http://schemas.openxmlformats.org/drawingml/2006/main}blip")
+        )
+        if has_pic:
+            fig_bullets.append([])
+        elif fig_bullets:
+            match = ANNOTATION_BULLET_RE.match(paragraph.text.strip())
+            if match:
+                fig_bullets[-1].append(int(match.group(1)))
+
+    issues: list[AuditIssue] = []
+    entries = list(annotations_config.items())
+    if len(fig_bullets) != len(entries):
+        issues.append(
+            AuditIssue(
+                code="DOCX_ANNOTATION_MISMATCH",
+                message=(
+                    f"Số lượng hình ảnh trong Word ({len(fig_bullets)}) không khớp "
+                    f"số mục trong annotations config ({len(entries)})."
+                ),
+                location=f"{docx_name}:annotations",
+            )
+        )
+
+    for idx, (img_name, raw_boxes) in enumerate(entries):
+        if idx >= len(fig_bullets):
+            break
+        expected = _extract_expected_box_nums(raw_boxes)
+        actual = sorted(fig_bullets[idx])
+        if expected != actual:
+            issues.append(
+                AuditIssue(
+                    code="DOCX_ANNOTATION_MISMATCH",
+                    message=(
+                        f"Lệch chú thích số tại hình #{idx + 1} ({img_name}): "
+                        f"khung={expected}, bullet={actual}."
+                    ),
+                    location=f"{docx_name}:figure{idx + 1}",
+                )
+            )
+    return issues
+
+
+def audit_docx(
+    path: Path,
+    expected_images_dir: Path | None = None,
+    annotations_config: Mapping[str, Iterable[Any]] | None = None,
+) -> list[AuditIssue]:
+    """Audit a .docx file for Zero-AI text rules, fonts, colors, tables, and optional image QA."""
     document = Document(str(path))
     issues: list[AuditIssue] = []
     seen_acronyms: dict[str, str] = {}
@@ -396,16 +549,32 @@ def audit_docx(path: Path) -> list[AuditIssue]:
                         seen_acronyms,
                     )
 
+    if expected_images_dir is not None:
+        issues.extend(_check_embedded_png_dimensions(path, expected_images_dir))
+
+    if annotations_config is not None:
+        issues.extend(_check_annotation_box_matches(document, path.name, annotations_config))
+
     return issues
 
 
-def audit_paths(paths: Iterable[Path]) -> list[AuditIssue]:
+def audit_paths(
+    paths: Iterable[Path],
+    expected_images_dir: Path | None = None,
+    annotations_config: Mapping[str, Iterable[Any]] | None = None,
+) -> list[AuditIssue]:
     """Dispatch audit across Markdown, text, and DOCX files."""
     all_issues: list[AuditIssue] = []
     for path in paths:
         suffix = path.suffix.lower()
         if suffix == ".docx":
-            all_issues.extend(audit_docx(path))
+            all_issues.extend(
+                audit_docx(
+                    path,
+                    expected_images_dir=expected_images_dir,
+                    annotations_config=annotations_config,
+                )
+            )
         else:
             all_issues.extend(audit_markdown_file(path))
     return all_issues
@@ -417,6 +586,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("files", nargs="+", type=Path, help="Đường dẫn file .md hoặc .docx cần kiểm tra.")
     parser.add_argument("--json", action="store_true", dest="as_json", help="Xuất kết quả dạng JSON.")
+    parser.add_argument(
+        "--check-images-dir",
+        type=Path,
+        default=None,
+        help="Thư mục ảnh PNG gốc để kiểm tra ảnh nhúng trong .docx không bị nén mất độ phân giải.",
+    )
+    parser.add_argument(
+        "--annotations-json",
+        type=Path,
+        default=None,
+        help="(Tùy chọn) File JSON cấu hình khung số để đối chiếu khớp 1-1 với bullet '- (N)' trong .docx.",
+    )
     args = parser.parse_args(argv)
 
     missing = [p for p in args.files if not p.exists()]
@@ -425,7 +606,22 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ERROR: Không tìm thấy file: {p}", file=sys.stderr)
         return 2
 
-    issues = audit_paths(args.files)
+    if args.check_images_dir is not None and not args.check_images_dir.exists():
+        print(f"ERROR: Không tìm thấy thư mục ảnh: {args.check_images_dir}", file=sys.stderr)
+        return 2
+
+    annotations_config: Mapping[str, Iterable[Any]] | None = None
+    if args.annotations_json is not None:
+        if not args.annotations_json.exists():
+            print(f"ERROR: Không tìm thấy file annotations JSON: {args.annotations_json}", file=sys.stderr)
+            return 2
+        annotations_config = json.loads(args.annotations_json.read_text(encoding="utf-8"))
+
+    issues = audit_paths(
+        args.files,
+        expected_images_dir=args.check_images_dir,
+        annotations_config=annotations_config,
+    )
 
     if args.as_json:
         print(json.dumps([asdict(i) for i in issues], ensure_ascii=False, indent=2))

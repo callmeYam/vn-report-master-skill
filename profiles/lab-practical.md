@@ -21,8 +21,11 @@ Mọi kết luận kỹ thuật trong báo cáo lab phải đi kèm ít nhất m
 
 ---
 
-## 3. ĐỊNH DẠNG VÀ ĐÓNG GÓI NỘP BÀI
+## 3. CHỐNG LẶP BẢNG, ẢNH GỐC VÀ ĐÓNG GÓI NỘP BÀI
 
 - **Font & màu sắc:** `Times New Roman` cỡ `12pt` (hoặc theo template giảng viên), mã nguồn `Consolas` `8.5–9pt`, toàn bộ màu `#000000`.
+- **Chống lặp giữa bảng và đoạn văn:** Khi trình bày bảng Flag hoặc IOC (phân nhóm Tệp tin, Mạng, Hệ thống), mỗi dòng gồm giá trị đo được, giải thích ngắn đúng 1 dòng và tên công cụ. Không viết lại bằng đoạn văn những gì đã ghi rõ trong bảng.
+- **Ảnh chụp gốc chống mờ:** Luôn sao chép ảnh PNG gốc nguyên bản từ thư mục chụp màn hình (`shutil.copy2`) thay vì ảnh tải qua khung chat bị nén; chèn độ rộng `~15.5 cm` (`6.1–6.5 inch`). Có thể chạy `report_audit.py --check-images-dir` để xác nhận ảnh nhúng giữ nguyên kích thước gốc.
 - **Bảng tổng hợp:** Dùng bảng cho các bộ kết quả nhiều mẫu (từ 4 hàng trở lên), bật `tblHeader` và `cantSplit`.
-- **Đóng gói thư mục nộp:** Kiểm tra đủ các thành phần bắt buộc trước khi nén `.zip`: file báo cáo `.docx` / `.pdf`, file rule/script sạch và thư mục ảnh minh chứng (tuyệt đối không nén nhầm file mẫu độc hại sống nếu đề bài không yêu cầu, hoặc khóa mật khẩu theo đúng quy định môn học).
+- **Xuất PDF & cổng duyệt trước khi nén `.zip`:** Có thể xuất PDF bằng Word COM (`md2docx.py --pdf`, tự fallback tên file nếu PDF cũ đang mở). Chỉ nén tệp `.zip` nộp bài sau khi người dùng đã xem duyệt bản Word/PDF; tuyệt đối không nén nhầm mẫu độc hại sống nếu đề bài không yêu cầu (hoặc đặt mật khẩu theo đúng quy định môn học).
+- **Khoanh số chú thích trên ảnh (Tùy chọn):** Mặc định không vẽ khung đỏ lên ảnh. Chỉ nạp [annotated-evidence.md](./annotated-evidence.md) khi người dùng yêu cầu rõ việc khoanh số chú thích trên ảnh.

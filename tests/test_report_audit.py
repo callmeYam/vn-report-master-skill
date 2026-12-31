@@ -224,3 +224,114 @@ def test_detects_english_translation_gloss_in_parentheses():
     )
     assert "PAREN_ENGLISH_GLOSS" not in _codes(audit_text(ok))
 
+
+def test_detects_ai_disclosure_and_expanded_vn_ai_phrases():
+    disclosures = [
+        "Khai báo công cụ trí tuệ nhân tạo",
+        "Báo cáo này được hoàn thiện với sự hỗ trợ của AI.",
+    ]
+    for sample in disclosures:
+        assert "AI_DISCLOSURE" in _codes(audit_text(sample)), (
+            f"Expected AI_DISCLOSURE for: {sample}"
+        )
+
+    expanded = [
+        "Qua thử nghiệm, có thể thấy rằng hệ thống ổn định.",
+        "Nhóm đánh giá hệ thống một cách toàn diện.",
+        "Cơ chế lọc giữ vai trò quan trọng trong kiến trúc.",
+        "Bảng số liệu là minh chứng rõ nét cho độ trễ thấp.",
+        "Tỷ lệ chặn tăng lên, qua đó cho thấy hiệu quả.",
+        "Bên cạnh đó, máy chủ lưu nhật ký liên tục.",
+        "Kết luận lại, phương pháp đáp ứng mục tiêu.",
+    ]
+    for sample in expanded:
+        codes = _codes(audit_text(sample))
+        assert codes & {"BANNED_PHRASE", "STARTER_CONNECTOR"}, (
+            f"Expected violation for: {sample}"
+        )
+
+
+def test_detects_malformed_caption_spacing_and_double_period():
+    bad = "Hình 2. 1. Kiến trúc hệ thống.\nBảng 3. 2. Tổng hợp kết quả.\nĐoạn kết dư chấm..\n"
+    codes = _codes(audit_text(bad))
+    assert "CAPTION_SPACING" in codes
+    assert "DOUBLE_PERIOD" in codes
+
+    # Ellipsis '...' and proper labels must NOT trigger
+    clean = "Hình 2.1. Kiến trúc hệ thống.\nBảng 3.2. Kết quả đo.\nGhi chú chờ dữ liệu...\n"
+    clean_codes = _codes(audit_text(clean))
+    assert "CAPTION_SPACING" not in clean_codes
+    assert "DOUBLE_PERIOD" not in clean_codes
+
+
+def test_docx_full_res_image_dimension_verification(tmp_path: Path):
+    from PIL import Image
+
+    img_dir = tmp_path / "imgs"
+    img_dir.mkdir()
+    full_img = img_dir / "ev_01.png"
+    Image.new("RGB", (1600, 900), (255, 255, 255)).save(str(full_img), format="PNG")
+
+    small_img = tmp_path / "small.png"
+    Image.new("RGB", (800, 450), (255, 255, 255)).save(str(small_img), format="PNG")
+
+    # Compliant docx with full-res PNG
+    good_doc = Document()
+    good_doc.styles["Normal"].font.name = "Times New Roman"
+    good_doc.add_picture(str(full_img))
+    good_path = tmp_path / "good_res.docx"
+    good_doc.save(str(good_path))
+    assert audit_docx(good_path, expected_images_dir=img_dir) == []
+
+    # Non-compliant docx with downscaled PNG
+    bad_doc = Document()
+    bad_doc.styles["Normal"].font.name = "Times New Roman"
+    bad_doc.add_picture(str(small_img))
+    bad_path = tmp_path / "bad_res.docx"
+    bad_doc.save(str(bad_path))
+    assert "DOCX_IMAGE_RES_MISMATCH" in _codes(
+        audit_docx(bad_path, expected_images_dir=img_dir)
+    )
+
+
+def test_docx_opt_in_annotation_box_vs_bullet_verification(tmp_path: Path):
+    from PIL import Image
+
+    img1 = tmp_path / "img_01.png"
+    img2 = tmp_path / "img_02.png"
+    Image.new("RGB", (600, 400), (255, 255, 255)).save(str(img1), format="PNG")
+    Image.new("RGB", (600, 400), (255, 255, 255)).save(str(img2), format="PNG")
+
+    def _build_annotated_doc(path: Path, second_bullet_text: str) -> None:
+        doc = Document()
+        normal = doc.styles["Normal"]
+        normal.font.name = "Times New Roman"
+        doc.add_picture(str(img1))
+        doc.add_paragraph("- (1) Lệnh kiểm tra băm.")
+        doc.add_paragraph("- (2) Giá trị SHA256 trả về.")
+        doc.add_picture(str(img2))
+        doc.add_paragraph(second_bullet_text)
+        doc.save(str(path))
+
+    annotations_cfg = {
+        "img_01.png": [[10, 10, 100, 40, 1, "right"], [10, 60, 100, 90, 2, "right"]],
+        "img_02.png": [[10, 10, 100, 40, 1, "right"]],
+    }
+
+    good_path = tmp_path / "annot_good.docx"
+    _build_annotated_doc(good_path, "- (1) Kết quả đối chiếu.")
+    # Default mode (no annotations_config) skips annotation check completely
+    assert audit_docx(good_path) == []
+    # Opt-in mode passes when box numbers match bullets 1-to-1
+    assert audit_docx(good_path, annotations_config=annotations_cfg) == []
+
+    bad_path = tmp_path / "annot_bad.docx"
+    _build_annotated_doc(bad_path, "- (3) Đánh số lệch.")
+    # Default mode ignores opt-in annotation mismatch
+    assert "DOCX_ANNOTATION_MISMATCH" not in _codes(audit_docx(bad_path))
+    # Opt-in mode catches the mismatch
+    assert "DOCX_ANNOTATION_MISMATCH" in _codes(
+        audit_docx(bad_path, annotations_config=annotations_cfg)
+    )
+
+

@@ -63,3 +63,8 @@
 - **Không bỏ sót placeholder mẫu:** Rà soát và điền đầy đủ các vị trí giữ chỗ như `(Điền tên...)`, `[TODO]`, `[TBD]`.
 - **Không sót ký tự hoặc chữ bị cắt cụt:** Kiểm tra các dòng đứng lẻ chỉ có dấu chấm `.`, dấu `[` hoặc chữ đầu đoạn bị rớt khi copy-paste.
 - **Đối chiếu chéo văn bản với ảnh minh chứng:** Tên tài khoản, địa chỉ IP, tên chiến dịch, đường dẫn và thông số ghi trong phần chữ phải khớp 100% với nội dung hiển thị trên ảnh chụp màn hình.
+- **Đồng nhất dấu câu tiêu đề chương:** Dùng thống nhất 1 kiểu (ví dụ `CHƯƠNG 1:`, `CHƯƠNG 2:` đều dùng dấu hai chấm `:`), không trộn dấu chấm `.` với dấu hai chấm `:`.
+- **Sạch nhãn hình/bảng:** Không dư khoảng trắng sau dấu chấm (`Hình 2.1.` thay vì `Hình 2. 1.`, `Bảng 2.1.` thay vì `Bảng 2. 1.`) và đồng nhất kiểu in (nghiêng/đậm) trên toàn bộ bài.
+- **Danh mục chữ viết tắt đầy đủ:** Mọi từ viết tắt xuất hiện trong thân bài đều phải có mặt trong Danh mục ký hiệu, chữ viết tắt.
+- **Kiểm tra công thức sau khi xuất PDF:** Mở file PDF kiểm tra không có chỉ số trên/dưới đặt sai vị trí (như đặt nhầm biến vào số mũ của ma trận).
+- **Sạch màu nhấn tạm và khớp số liệu thập phân:** Xóa hết chữ đỏ/xanh đánh dấu nháp trong bảng và chú thích; đối chiếu từng con số giữa bảng và đoạn văn bên dưới tới đúng chữ số thập phân cuối cùng.

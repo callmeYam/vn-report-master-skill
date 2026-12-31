@@ -124,3 +124,53 @@ def test_supports_optional_template_and_cli(tmp_path: Path):
     assert res.returncode == 0, res.stderr
     assert out_path.exists()
     assert audit_docx(out_path) == []
+
+
+def test_custom_image_width_and_full_res_png_embedding(tmp_path: Path):
+    from PIL import Image
+
+    img_dir = tmp_path / "raw_imgs"
+    img_dir.mkdir()
+    img_path = img_dir / "sample.png"
+    Image.new("RGB", (1800, 1000), (240, 240, 240)).save(str(img_path), format="PNG")
+
+    md = (
+        "# BÁO CÁO LAB\n\n"
+        "Kết quả kiểm tra được minh họa dưới đây.\n\n"
+        f"![Hình 1.1. Ảnh mẫu]({img_path.as_posix()})\n"
+    )
+    out_path = tmp_path / "with_img.docx"
+    convert_markdown_to_docx(
+        markdown_texts=[md],
+        output_path=out_path,
+        profile="lab",
+        image_width_cm=15.5,
+        base_dir=tmp_path,
+    )
+    assert out_path.exists()
+    assert audit_docx(out_path, expected_images_dir=img_dir) == []
+
+
+def test_save_with_fallback_when_locked(tmp_path: Path, monkeypatch):
+    from scripts.md2docx import save_docx_with_fallback
+
+    doc = Document()
+    doc.add_paragraph("Nội dung thử.")
+    target = tmp_path / "locked.docx"
+
+    doc_cls = type(doc)
+    original_save = doc_cls.save
+    calls: list[str] = []
+
+    def flaky_save(self, path_or_stream):
+        calls.append(str(path_or_stream))
+        if Path(path_or_stream) == target:
+            raise PermissionError("File is open in Word")
+        return original_save(self, path_or_stream)
+
+    monkeypatch.setattr(doc_cls, "save", flaky_save)
+    saved_path = save_docx_with_fallback(doc, target)
+    assert saved_path != target
+    assert saved_path.exists()
+    assert saved_path.name == "locked_v2.docx"
+

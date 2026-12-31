@@ -25,6 +25,12 @@ Tài liệu tham chiếu phục vụ rà soát và kiểm định văn bản the
 | **Not only X but also Y / Không chỉ X mà còn Y** | Phủ định song hành giáo điều | Trình bày bình đẳng: *X và Y* |
 | **Tiêu chuẩn vàng / Vượt trội / Đột phá** | Tô hồng thiếu căn cứ | Nêu thông số định lượng (độ trễ, CPU, RAM, thông lượng) |
 | **Hoàn thành trọn vẹn 100%** | Xưng tụng hình thức | Nêu kết quả kiểm thử và tỷ lệ đạt cụ thể |
+| **Có thể thấy rằng / Qua đó cho thấy** | Câu dẫn sáo rỗng, vòng vo | Bỏ cụm dẫn, đi thẳng vào kết quả đo đạc |
+| **Một cách toàn diện / Vai trò quan trọng** | Đệm tính từ chung chung | Chỉ rõ thành phần, chức năng và số liệu cụ thể |
+| **Minh chứng rõ nét** | Xưng tụng rập khuôn kiểu AI | Dùng: *kết quả ghi nhận*, *log cho thấy* |
+| **Bên cạnh đó, / Kết luận lại, (đầu câu)** | Liên từ nối cơ học | Mở câu trực diện bằng chủ ngữ rõ ràng |
+| **Nhằm mục đích** | Từ thừa rườm rà | Rút gọn thành: **để** |
+| **Khai báo công cụ trí tuệ nhân tạo / Sự hỗ trợ của AI** | Không được chèn vào báo cáo nộp | Xóa bỏ hoàn toàn mục khai báo AI |
 
 ---
 
@@ -63,6 +69,7 @@ Tài liệu tham chiếu phục vụ rà soát và kiểm định văn bản the
 - Cấm dùng dấu chấm tròn `•`, dấu sao `*`, ký tự `◦`, `▪`, `➤` hoặc emoji.
 - Bắt buộc dùng `- ` cho cấp 1 và `  + ` cho cấp 2.
 
-### 3.4. Độ dài tiêu đề mục và màu sắc
+### 3.4. Độ dài tiêu đề mục, lỗi dấu chấm và màu sắc
 - Tiêu đề Heading 2 và Heading 3 phải ngắn dưới 8 từ để nằm gọn trên 1 dòng trong mục lục tự động.
+- Không để dư khoảng trắng trong nhãn hình/bảng (`Hình 2.1.`, không phải `Hình 2. 1.`) và không để sót dấu chấm đôi `..` cuối câu.
 - Toàn bộ chữ và đường viền dùng màu đen tuyệt đối `#000000`.
